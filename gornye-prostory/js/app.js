@@ -8,6 +8,25 @@ const STEPS = window.GP_STEPS || {}, STATS = D._stats || {};
   const R = (D.routes?.features || []).map(f => { const p = f.properties, txt = ROUTES[p.name] || [p.description || ''];
     return {title:p.name, map:T[i].map, route:p.name, text:txt, look:'Розовым — этот маршрут, по нему едет наш велосипедист. Квадратики — наши снимки с маршрута.'}; });
   T.splice(i + 1, 0, ...R); })();
+/* «Призрак Ингерманландии»: старые финские и смешанные деревни (Кёппен, 1851) — живут ли в них финны сегодня (перепись 2021).
+   Деревня «жива», если точка переписи лежит в её контуре или ближе 150 м к нему, либо в пределах 2,5 км есть пункт с тем же названием. */
+(function(){ if(!D.resettlement || !D.finns_today) return;
+  const pts = D.finns_today.features.map(f => ({p:f.properties, c:f.geometry.coordinates}));
+  const polys = g => g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  const inRing = (x, y, r) => { let c = false; for(let i = 0, j = r.length - 1; i < r.length; j = i++){ const [xi, yi] = r[i], [xj, yj] = r[j];
+    if((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const near = ([x, y], g, lim) => { const kx = Math.cos(y * Math.PI / 180) * 111320, ky = 110540;
+    return polys(g).some(p => (inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h))) || p.some(r => { for(let i = 1; i < r.length; i++){
+      const ax = (r[i - 1][0] - x) * kx, ay = (r[i - 1][1] - y) * ky, dx = (r[i][0] - r[i - 1][0]) * kx, dy = (r[i][1] - r[i - 1][1]) * ky;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))); if(Math.hypot(ax + t * dx, ay + t * dy) < lim) return true; } return false; })); };
+  const nm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z]/g, '');
+  const mid = g => { let sx = 0, sy = 0, n = 0; polys(g).forEach(p => p[0].forEach(([x, y]) => { sx += x; sy += y; n++; })); return [sx / n, sy / n]; };
+  const km = (a, b) => Math.hypot((a[0] - b[0]) * 111.32 * Math.cos(a[1] * Math.PI / 180), (a[1] - b[1]) * 110.54);
+  D.finns_ghost = {type:'FeatureCollection', features:D.resettlement.features.filter(f => f.properties.ethnic !== 'русские').map(f => {
+    const c = mid(f.geometry), n = nm(f.properties.name);
+    const m = pts.filter(t => near(t.c, f.geometry, 150) || (n && nm(t.p.name) === n && km(c, t.c) < 2.5)).sort((a, b) => b.p.finns - a.p.finns)[0];
+    return {type:'Feature', geometry:f.geometry, properties:Object.assign({}, f.properties, m ? {alive:'today', today:m.p.name, today_finns:m.p.finns, today_pct:m.p.pct} : {alive:'ghost'})}; })};
+})();
 const $ = id => document.getElementById(id);
 const body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -186,11 +205,21 @@ const CLS = {
   dom_threat:{field:'status', list:[['существующая','#E5383B','fill',1],['строящаяся','#F08A24','fill',1],['потенциальная (дом.рф)','#B04FD6','fill',1]]},
   // исторические поселения по этничности жителей (карта П. И. Кёппена 1851 г., Инкери.ру): цвета как на карте «Горные финны»
   resettlement:{field:'ethnic', list:[['финны','#5AA6E6','fill',1],['русские','#EE7FA6','fill',1],['смешанное','#F3A650','fill',1]]},
+  finns_ghost:{field:'alive', list:[['today','#A9DCFF','fill',1],['ghost','#D5D9DE','fill',1]]},
   oopt:{field:'kind', list:[['заказник','#2F8F5B','fill',1],['памятник природы','#6DBB8A','fill',1],['Охраняемый природный ландшафт','#9CCFAE','fill',1],['природный парк','#1F6B43','fill',1]]}
 };
 const clsOff = {}; Object.keys(CLS).forEach(k => clsOff[k] = new Set());
+// шкалы слоя «Горные финны сегодня»: [порог, цвет, подпись] доли финнов и [порог, множитель радиуса, подпись] их числа — общие для карты и легенды
+const FIN_PCT = [[0,'#DCE4F7','меньше 1 %'],[1,'#86A3EE','1–5 %'],[5.0001,'#3F68E0','5–10 %'],[10.0001,'#1A36C2','больше 10 % — самые финские места']];
+const FIN_NUM = [[0,0.7,'до 10'],[10.5,1,'11–100'],[100.5,1.6,'101–1000'],[1000.5,2.3,'больше 1000']];
+function finKey(){
+  const fs = D.finns_today?.features || [], cnt = (a, lo, hi) => fs.filter(f => f.properties[a] >= lo && f.properties[a] < hi).length;
+  const pct = FIN_PCT.map(([v, c, t], k) => `<li><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="5.5" fill="${c}" stroke="${k === 3 ? '#fff' : '#13232F'}" stroke-width="${k === 3 ? 1.6 : 0.8}"/></svg><span>${t}</span><em>${cnt('pct', v, (FIN_PCT[k + 1] || [1e9])[0])}</em></li>`).join('');
+  const nr = FIN_NUM.map(([v, m, t], k) => `<li><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="${(3.6 * m).toFixed(1)}" fill="#86A3EE" stroke="#13232F" stroke-width=".8"/></svg><span>${t} чел.</span><em>${cnt('finns', v, (FIN_NUM[k + 1] || [1e9])[0])}</em></li>`).join('');
+  return `<div class="fin-key"><p>Цвет — доля финнов среди жителей</p><ul>${pct}</ul><p>Размер — сколько финнов живёт</p><ul>${nr}</ul><p class="fin-u"><span>Название</span> — доля финнов больше 10 %</p></div>`;
+}
 const BASEF = {'lab-estate':['!=',['get','type'],'Дача'], 'lab-estate-d':['==',['get','type'],'Дача']};
-const clsName = (k, v) => k === 'resettlement' ? ({'финны':'Финские народы','русские':'Русские и другие','смешанное':'Смешанное население'})[v] || v : k === 'dom_threat' ? ({'существующая':'Построены','строящаяся':'Строятся','потенциальная (дом.рф)':'Планируются'})[v] || v : k === 'sectors' || k === 'mount' || k === 'vp_old' ? cap(v) : v;
+const clsName = (k, v) => k === 'finns_ghost' ? ({today:'Финны живут и сегодня', ghost:'Призраки: финнов больше нет'})[v] || v : k === 'resettlement' ?({'финны':'Финские народы','русские':'Русские и другие','смешанное':'Смешанное население'})[v] || v : k === 'dom_threat' ? ({'существующая':'Построены','строящаяся':'Строятся','потенциальная (дом.рф)':'Планируются'})[v] || v : k === 'sectors' || k === 'mount' || k === 'vp_old' ? cap(v) : v;
 /* Иконка-«рябь»: мягкие концентрические круги и ядро со знаком (как в инфографике-референсе) */
 function ripple(name, color, glyph = 'dot', ring = 1){
   if(map.hasImage(name)) return name;
@@ -408,20 +437,31 @@ map.once('style.load', () => {
   const RIP = (id, key, img, size, extra = {}) => add(key, [{id, type:'symbol', layout:{'icon-image':img, 'icon-size':size, 'icon-allow-overlap':true, 'icon-ignore-placement':true, ...extra}, paint:{'icon-opacity':hov(0.92, 1)}}], true);
   const zs = (lo, hi) => ['interpolate',['linear'],['zoom'],8,lo,13,hi];
   // горные финны сегодня (перепись 2021): цвет — доля финского населения, размер — численность
-  const FINC = ['step',['get','pct'],'#E3E8F4',1,'#6F8FE0',5.0001,'#1F44C4'];
-  const FINR = n => ['step',['get','finns'],n * 0.55,10.5,n,100.5,n * 1.6];
-  add('finns_today', [{id:'finns_today', type:'circle', paint:{'circle-color':FINC,'circle-radius':['interpolate',['linear'],['zoom'],8,FINR(3.2),13,FINR(7)],
-    'circle-stroke-color':'#13232F','circle-stroke-width':0.8,'circle-opacity':hov(0.95, 1)}}], true);
-  map.addLayer({id:'lab-finns_today', type:'symbol', source:'finns_today', minzoom:8.5, layout:{visibility:'none','text-field':['get','name'],'text-font':FONT_B,'text-size':11,
-      'text-offset':[0,0.9],'text-anchor':'top','text-padding':3},
-    filter:['all',['<=',['get','pct'],20],['any',['all',['>',['get','pct'],5],['>',['get','finns'],10]],['all',['>=',['get','pct'],1],['>',['get','finns'],100]]]],
-    paint:{'text-color':'#C9D6FF','text-halo-color':'rgba(6,12,18,.85)','text-halo-width':1.3}});
-  // самые финские места (доля финнов больше 20 %) — подписаны всегда и подчёркнуты: под текст растягивается картинка-черта
+  // «призрак Ингерманландии»: старые финские деревни. Где финны живут и сегодня — светло-голубые, где их больше нет — бледные «призраки»
+  const GHOSTF = ['match',['get','alive'],'today',T('#8CCBF5', '#A9DCFF'),T('#FFFFFF', '#F2F4F6')];
+  add('finns_ghost', [{id:'finns_ghost-f', type:'fill', paint:{'fill-color':GHOSTF,
+      'fill-opacity':['match',['get','alive'],'today',hov(T(0.7, 0.5), 0.85),hov(T(0.5, 0.2), 0.7)]}},
+    {id:'finns_ghost-l', type:'line', paint:{'line-color':['match',['get','alive'],'today',T('#3D8FCC', '#D6EFFF'),T('#59626A', '#FFFFFF')],
+      'line-width':['interpolate',['linear'],['zoom'],8,0.5,13,1.4],'line-opacity':['match',['get','alive'],'today',0.9,T(0.6, 0.45)]}}], true);
+  // горные финны сегодня (перепись 2021): цвет — доля финнов среди жителей, размер — их число; шкалы общие с легендой (FIN_PCT, FIN_NUM)
+  const FINC = ['step',['get','pct'],FIN_PCT[0][1],...FIN_PCT.slice(1).flatMap(([v, c]) => [v, c])];
+  const FINR = n => ['step',['get','finns'],n * FIN_NUM[0][1],...FIN_NUM.slice(1).flatMap(([v, m]) => [v, n * m])];
+  add('finns_today', [{id:'finns_today', type:'circle', layout:{'circle-sort-key':['get','finns']},
+    paint:{'circle-color':FINC,'circle-radius':['interpolate',['linear'],['zoom'],8,FINR(3.2),13,FINR(7)],
+      'circle-stroke-color':['step',['get','pct'],'#13232F',10.0001,'#FFFFFF'],'circle-stroke-width':['step',['get','pct'],0.8,10.0001,1.6],'circle-opacity':hov(0.95, 1)}}], true);
+  // подписи всех пунктов: чем больше доля финнов, тем крупнее; при нехватке места первыми ставятся самые финские
+  const FINS = lo => ['interpolate',['linear'],['get','pct'],0,lo,5,lo + 1.6,10,lo + 3];
+  map.addLayer({id:'lab-finns_today', type:'symbol', source:'finns_today', filter:['<=',['get','pct'],10], layout:{visibility:'none','text-field':['get','name'],'text-font':FONT_B,
+      'text-size':['interpolate',['linear'],['zoom'],8,FINS(8.5),13,FINS(11)],'symbol-sort-key':['-',100,['get','pct']],
+      'text-offset':[0,0.8],'text-anchor':'top','text-padding':1},
+    paint:{'text-color':'#D3DEFF','text-halo-color':'rgba(6,12,18,.85)','text-halo-width':1.3}});
+  // самые финские места (доля финнов больше 10 %) — подписаны всегда, крупнее и подчёркнуты: под текст растягивается картинка-черта
   if(!map.hasImage('uline')){ const W = 8, H = 40, px = new Uint8Array(W * H * 4);
     for(let y = H - 4; y < H; y++) for(let x = 0; x < W; x++) px.set([255, 214, 102, 255], (y * W + x) * 4);
     map.addImage('uline', {width:W, height:H, data:px}); }
-  map.addLayer({id:'lab-finns_top', type:'symbol', source:'finns_today', filter:['>',['get','pct'],20], layout:{visibility:'none',
-      'text-field':['concat',['get','name'],' · ',['to-string',['round',['get','pct']]],' %'],'text-font':FONT_B,'text-size':['interpolate',['linear'],['zoom'],8,12,13,15],
+  map.addLayer({id:'lab-finns_top', type:'symbol', source:'finns_today', filter:['>',['get','pct'],10], layout:{visibility:'none',
+      'text-field':['concat',['get','name'],' · ',['number-format',['get','pct'],{'locale':'ru','max-fraction-digits':1}],' %'],'text-font':FONT_B,
+      'text-size':['interpolate',['linear'],['zoom'],8,['interpolate',['linear'],['get','pct'],10,12,40,17],13,['interpolate',['linear'],['get','pct'],10,14.5,40,20]],
       'text-offset':[0,1],'text-anchor':'top','text-allow-overlap':true,'icon-image':'uline','icon-text-fit':'both','icon-text-fit-padding':[0,2,4,2],'icon-allow-overlap':true},
     paint:{'text-color':'#FFE7A8','text-halo-color':'rgba(6,12,18,.9)','text-halo-width':1.5}});
   GROUPS.finns_today = (GROUPS.finns_today || ['finns_today']).concat('lab-finns_today', 'lab-finns_top');
@@ -597,7 +637,7 @@ function setShown(keys){
   // на тематических картах подписи массивов убираем, чтобы не спорили со слоями
 
   // когда на карте тематический слой-площадь, фон приглушаем — выделено то, о чём речь
-  map.setLayoutProperty('dim', 'visibility', keys.some(k => /^(mask_|sectors|landscape|resettlement|maki_selki|reserve|bubbles|oopt|zol|law_relief|loss)/.test(k)) ? 'visible' : 'none');
+  map.setLayoutProperty('dim', 'visibility', keys.some(k => /^(mask_|sectors|landscape|resettlement|finns_ghost|maki_selki|reserve|bubbles|oopt|zol|law_relief|loss)/.test(k)) ? 'visible' : 'none');
   tierFocus();
   Object.keys(CLS).forEach(k => clsApply(k));
   clearCone();
@@ -857,6 +897,7 @@ function swatch(it){
 const ITEM = {}; THEMES.forEach(t => t.items.forEach(i => ITEM[i.key] = ITEM[i.key] || i));
 ['stage','parter','belletazh','balcon'].forEach((k, i) => ITEM['mask_' + k] = {key:'mask_' + k, sym:'fill', color:TIERC[i], name:['Сцена','Партер','Бельэтаж','Балкон'][i], hint:'ярус амфитеатра'});
 function clsRows(k){
+  if(k === 'finns_today') return finKey();
   const c = CLS[k]; if(!c) return '';
   const fc = D[srcOf(k)]; const cnt = v => fc ? fc.features.filter(f => f.properties[c.field] === v).length : 0;
   return `<ul class="cls">${c.list.filter(([v]) => cnt(v)).map(([v, col, gl]) => `<li><button data-cls="${k}" data-v="${esc(v)}" aria-pressed="${!clsOff[k].has(v)}">${k === 'vp_old' ? fanSw(col, {охранять:'fill', формировать:'line', расчищать:'dash'}[v]) : gl === 'fill' ? `<span class="sym sym-fill" style="--c:${col}"></span>` : swatch({sym:gl === 'tri' ? 'tri' : gl === 'diamond' ? 'diamond' : gl === 'square' ? 'square' : gl === 'none' ? 'glow' : 'dot', color:col})}<span>${esc(clsName(k, v))}</span><em>${cnt(v)}</em></button></li>`).join('')}</ul>`;
