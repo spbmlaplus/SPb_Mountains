@@ -1034,7 +1034,8 @@ function renderStory(id, n){
       <p class="st-n">${pad2(k + 1)} / ${pad2(steps.length)}</p>
       <h2 class="st-h">${esc(st.title)}</h2>
       ${media}
-      <div class="prose">${(st.text || []).map(p => `<p>${p}</p>`).join('')}</div>
+      <div class="prose">${(st.text || []).map(p => typeof p === 'string' ? `<p>${p}</p>`
+        : `<figure class="fig" data-zoom="${p.img}" data-cap="${esc(p.cap)}"><img src="${p.img}" alt="${esc(p.cap)}" loading="lazy" decoding="async"><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>
       ${st.chart && CHARTS[st.chart] ? CHARTS[st.chart]() : ''}
       ${st.route ? routeStrip(st.route) : ''}
       ${fi >= 0 ? `<aside class="fact"><b>Факт</b><p>${esc(FACTS[fi].text)}</p></aside>` : ''}

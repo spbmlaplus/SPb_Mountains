@@ -381,6 +381,8 @@ h3.grp small{font-size:12px;font-weight:300;color:var(--mid)}
 .st-n{font-family:var(--mono, monospace);font-size:12px;color:var(--mid);margin-bottom:6px}
 .st-h{font-size:22px;font-weight:400;line-height:1.2;margin-bottom:14px}
 .st .fig{margin:0 0 14px}
+.st .prose .fig{margin:18px 0 4px}
+.st .prose .fig img{max-height:440px}
 .st-map{margin-top:14px}
 .st-hint{margin:10px 0 18px}
 .st-end{padding:26px 0 40vh}
