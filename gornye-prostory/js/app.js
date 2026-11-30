@@ -722,8 +722,11 @@ let paintMarkers = [];
 function showPaintings(on){
   paintMarkers.forEach(m => m.remove()); paintMarkers = []; if(!on) return;
   (D.paintings?.features || []).forEach((f, i) => { const fid = String(f.properties.fid); if(!(M.paintings || []).map(String).includes(fid)) return;
-    const el = document.createElement('button'); el.type = 'button'; el.className = 'paint-mk'; el.title = f.properties.name || 'Картина';
-    el.innerHTML = `<span style="background-image:url(media/paint/${fid}.t.webp)"></span>`; el.onclick = e => { e.stopPropagation(); openObject('paintings', i, true); };
+    const p = f.properties, name = p.name || 'Картина', by = INFO.paintings.kicker(p);
+    // при наведении — подпись «название / художник, время»; на телефоне подпись есть в карточке, которая открывается нажатием
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'paint-mk'; el.setAttribute('aria-label', `${name}. ${by}`);
+    el.innerHTML = `<span style="background-image:url(media/paint/${fid}.t.webp)"></span><em class="paint-tip" aria-hidden="true"><b>${esc(name)}</b>${by !== 'картина' ? `<small>${esc(by)}</small>` : ''}</em>`;
+    el.onclick = e => { e.stopPropagation(); openObject('paintings', i, true); };
     paintMarkers.push(new maplibregl.Marker({element:el}).setLngLat(f.geometry.coordinates).addTo(map)); });
 }
 function showRouteShots(on){
@@ -1020,7 +1023,7 @@ const LISTS = {
   relief:[['mount', f => f.properties.name, (a, b) => (b.properties.height_value||0) - (a.properties.height_value||0), p => [p.type, p.height_value ? num(p.height_value) + ' м' : ''].filter(Boolean).join(', ')]],
   geo:[['landscape_450'],['landscape_25'],['landscape_12'],['landscape_7']],
   finns:[['maki_selki', f => f.properties.name, null, p => p.name_ru ? 'сейчас ' + p.name_ru : 'урочище']],
-  estates:[['estate', f => f.properties.name, (a, b) => (a.properties.type === 'Дача') - (b.properties.type === 'Дача'), p => p.type || 'усадьба'], ['paintings', f => f.properties.name, null, () => 'картина']],
+  estates:[['estate', f => f.properties.name, (a, b) => (a.properties.type === 'Дача') - (b.properties.type === 'Дача'), p => p.type || 'усадьба'], ['paintings', f => f.properties.name, null, null]],
   today:[['routes', f => f.properties.name, null, () => 'пеший маршрут'], ['leisure', f => f.properties.name, null, p => p.kind || 'досуг']],
   threats:[['mount_lost', null, null, () => 'утраченная вершина'], ['reserve', null, (a, b) => b.properties.area_ha - a.properties.area_ha, p => [p.tier, p.sector].filter(Boolean).join(', ')]],
   protect:[['law_heights', null, null, () => 'охраняемая высота'], ['oopt', null, null, p => p.kind]]
@@ -1067,7 +1070,9 @@ const INDEX = (() => {
   addAll('mount', p => p.name, p => [p.type, p.height_value ? num(p.height_value) + ' м' : ''].filter(Boolean).join(', '));
   addAll('estate', p => p.name, p => p.type || 'усадьба');
   addAll('maki_selki', p => p.name, p => 'финское урочище' + (p.name_ru ? ', сейчас ' + p.name_ru : ''));
-  addAll('paintings', p => p.name, () => 'картина');
+  addAll('paintings', p => p.name, p => INFO.paintings.kicker(p));
+  // картину можно найти и по фамилии художника
+  out.forEach(x => { if(x.key !== 'paintings') return; const a = D.paintings.features[x.i].properties.author; if(a) x.low += ' ' + String(a).toLowerCase().replace(/ё/g,'е'); });
   addAll('routes', p => p.name, () => 'пеший маршрут');
   addAll('leisure', p => p.name, p => p.kind || 'досуг');
   addAll('resettlement', p => p.name, () => 'историческое поселение');
@@ -1100,6 +1105,7 @@ function openObject(key, i, fly){
   if(key === 'vp_new' || key === 'vp_old'){ location.hash = '#/view/' + f.properties.code; return; }
   if(key === 'mount'){ location.hash = '#/mount/' + f.properties.fid; return; }
   const I = INFO[infoKey(key)], p = f.properties, title = titleOf(infoKey(key) === 'dominants' ? 'dominants' : key, p, f), photos = photosOf(key, p);
+  const cap = key === 'paintings' && I.kicker(p) !== 'картина' ? `${title} — ${I.kicker(p)}` : title; // подпись в полноэкранном просмотре
   // карточка — отдельный шаг истории: кнопка «назад» браузера или мыши закрывает её и возвращает туда, где читали
   if(!card && !(history.state && history.state.card)) try{ history.pushState({card:1}, '', location.hash); }catch(e){}
   card = {key, i, back:location.hash};
@@ -1108,7 +1114,7 @@ function openObject(key, i, fly){
   panel(`<button class="p-label p-back" id="cardBack">${ICON.back}${card.back.startsWith('#/story/') ? 'К главе' : 'Назад'}</button>`, `
     <p class="over"><i class="dotc" style="background:${I.color}"></i>${esc(I.kicker(p, key))}</p>
     <h1 class="h-step">${esc(title)}</h1>
-    ${photos.length ? `<div class="photos${key === 'routes' ? ' photos-round' : ''}">${photos.map((u, k) => `<figure class="fig" data-zoom="${u}" data-cap="${esc(title)}"><img src="${key === 'routes' ? thumbOf(u) : u}" alt="${esc(title)}, фото ${k + 1}" referrerpolicy="no-referrer"></figure>`).join('')}</div>` : ''}
+    ${photos.length ? `<div class="photos${key === 'routes' ? ' photos-round' : ''}">${photos.map((u, k) => `<figure class="fig" data-zoom="${u}" data-cap="${esc(cap)}"><img src="${key === 'routes' ? thumbOf(u) : u}" alt="${esc(title)}, фото ${k + 1}" referrerpolicy="no-referrer"></figure>`).join('')}</div>` : ''}
     ${key === 'leisure' && LEISURE_PHOTO[p.name] ? `<p class="small">Фото: <a href="${LEISURE_PHOTO[p.name].link}" target="_blank" rel="noopener">${LEISURE_PHOTO[p.name].site}</a>${photos.length > 1 ? '; остальные — снимки нашей экспедиции рядом' : ''}.</p>` : key === 'leisure' && photos.length ? '<p class="small">Снимок нашей экспедиции рядом с этим местом.</p>' : ''}
     ${wk && wk.img ? `<p class="small credit">Фото: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(wk.f || '')}" target="_blank" rel="noopener">Викисклад</a></p>` : ''}
     ${topStory(key, p)}
@@ -1184,6 +1190,9 @@ let mmEvt = null, mmRaf = 0;
 map.on('mousemove', e => { if(isTouch) return; mmEvt = e; if(!mmRaf) mmRaf = requestAnimationFrame(() => { mmRaf = 0; onHover(mmEvt); }); });
 function onHover(e){
   if(map.isMoving()) return;   // во время перетаскивания карту не опрашиваем
+  // у миниатюр картин своя подпись над рамкой (.paint-tip) — общую подсказку не показываем, чтобы не было двух
+  const t0 = e.originalEvent && e.originalEvent.target;
+  if(t0 && t0.closest && t0.closest('.paint-mk')){ tip.hidden = true; return; }
   const p = pickAt(e.point);
   vpHover(p && p.key === 'vp_old' ? D.vp_old.features[p.idx]?.properties.code : null);
   map.getCanvas().style.cursor = p ? 'pointer' : '';
