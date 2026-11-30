@@ -210,13 +210,15 @@ const CLS = {
 };
 const clsOff = {}; Object.keys(CLS).forEach(k => clsOff[k] = new Set());
 // шкалы слоя «Горные финны сегодня»: [порог, цвет, подпись] доли финнов и [порог, множитель радиуса, подпись] их числа — общие для карты и легенды
-const FIN_PCT = [[0,'#DCE4F7','меньше 1 %'],[1,'#86A3EE','1–5 %'],[5.0001,'#3F68E0','5–10 %'],[10.0001,'#1A36C2','больше 10 % — самые финские места']];
+const FIN_PCT = [[0,'#DCE4F7','меньше 1 %'],[1,'#86A3EE','1–5 %'],[5.0001,'#3F68E0','5–10 %'],[10.0001,'#1A36C2','больше 10 %']];
+// «самые финские места»: доля горных финнов больше 7 % — в легенде это «около 10 % и больше»
+const FIN_TOP = 7;
 const FIN_NUM = [[0,0.7,'до 10'],[10.5,1,'11–100'],[100.5,1.6,'101–1000'],[1000.5,2.3,'больше 1000']];
 function finKey(){
   const fs = D.finns_today?.features || [], cnt = (a, lo, hi) => fs.filter(f => f.properties[a] >= lo && f.properties[a] < hi).length;
-  const pct = FIN_PCT.map(([v, c, t], k) => `<li><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="5.5" fill="${c}" stroke="${k === 3 ? '#fff' : '#13232F'}" stroke-width="${k === 3 ? 1.6 : 0.8}"/></svg><span>${t}</span><em>${cnt('pct', v, (FIN_PCT[k + 1] || [1e9])[0])}</em></li>`).join('');
+  const pct = FIN_PCT.map(([v, c, t], k) => `<li><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="5.5" fill="${c}" stroke="#13232F" stroke-width=".8"/></svg><span>${t}</span><em>${cnt('pct', v, (FIN_PCT[k + 1] || [1e9])[0])}</em></li>`).join('');
   const nr = FIN_NUM.map(([v, m, t], k) => `<li><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="${(3.6 * m).toFixed(1)}" fill="#86A3EE" stroke="#13232F" stroke-width=".8"/></svg><span>${t} чел.</span><em>${cnt('finns', v, (FIN_NUM[k + 1] || [1e9])[0])}</em></li>`).join('');
-  return `<div class="fin-key"><p>Цвет — доля финнов среди жителей</p><ul>${pct}</ul><p>Размер — сколько финнов живёт</p><ul>${nr}</ul><p class="fin-u"><span>Название</span> — доля финнов больше 10 %</p></div>`;
+  return `<div class="fin-key"><p>Цвет — доля финнов среди жителей</p><ul>${pct}</ul><p>Размер — сколько финнов живёт</p><ul>${nr}</ul><p class="fin-u"><svg class="sym" viewBox="0 0 28 20"><circle cx="14" cy="10" r="5.5" fill="#3F68E0" stroke="#fff" stroke-width="1.6"/></svg><small><span>Название</span> — самые финские места: горные финны составляют около 10 % жителей и больше</small></p></div>`;
 }
 const BASEF = {'lab-estate':['!=',['get','type'],'Дача'], 'lab-estate-d':['==',['get','type'],'Дача']};
 const clsName = (k, v) => k === 'finns_ghost' ? ({today:'Финны живут и сегодня', ghost:'Призраки: финнов больше нет'})[v] || v : k === 'resettlement' ?({'финны':'Финские народы','русские':'Русские и другие','смешанное':'Смешанное население'})[v] || v : k === 'dom_threat' ? ({'существующая':'Построены','строящаяся':'Строятся','потенциальная (дом.рф)':'Планируются'})[v] || v : k === 'sectors' || k === 'mount' || k === 'vp_old' ? cap(v) : v;
@@ -448,21 +450,21 @@ map.once('style.load', () => {
   const FINR = n => ['step',['get','finns'],n * FIN_NUM[0][1],...FIN_NUM.slice(1).flatMap(([v, m]) => [v, n * m])];
   add('finns_today', [{id:'finns_today', type:'circle', layout:{'circle-sort-key':['get','finns']},
     paint:{'circle-color':FINC,'circle-radius':['interpolate',['linear'],['zoom'],8,FINR(3.2),13,FINR(7)],
-      'circle-stroke-color':['step',['get','pct'],'#13232F',10.0001,'#FFFFFF'],'circle-stroke-width':['step',['get','pct'],0.8,10.0001,1.6],'circle-opacity':hov(0.95, 1)}}], true);
+      'circle-stroke-color':['case',['>',['get','pct'],FIN_TOP],'#FFFFFF','#13232F'],'circle-stroke-width':['case',['>',['get','pct'],FIN_TOP],1.6,0.8],'circle-opacity':hov(0.95, 1)}}], true);
   // подписи всех пунктов: чем больше доля финнов, тем крупнее; при нехватке места первыми ставятся самые финские
-  const FINS = lo => ['interpolate',['linear'],['get','pct'],0,lo,5,lo + 1.6,10,lo + 3];
-  map.addLayer({id:'lab-finns_today', type:'symbol', source:'finns_today', filter:['<=',['get','pct'],10], layout:{visibility:'none','text-field':['get','name'],'text-font':FONT_B,
+  const FINS = lo => ['interpolate',['linear'],['get','pct'],0,lo,FIN_TOP,lo + 2.2];
+  map.addLayer({id:'lab-finns_today', type:'symbol', source:'finns_today', filter:['<=',['get','pct'],FIN_TOP], layout:{visibility:'none','text-field':['get','name'],'text-font':FONT_B,
       'text-size':['interpolate',['linear'],['zoom'],8,FINS(8.5),13,FINS(11)],'symbol-sort-key':['-',100,['get','pct']],
       'text-offset':[0,0.8],'text-anchor':'top','text-padding':1},
     paint:{'text-color':'#D3DEFF','text-halo-color':'rgba(6,12,18,.85)','text-halo-width':1.3}});
-  // самые финские места (доля финнов больше 10 %) — подписаны всегда, крупнее и подчёркнуты: под текст растягивается картинка-черта
+  // самые финские места (доля финнов больше FIN_TOP) — подписаны первыми, крупнее и подчёркнуты: под текст растягивается картинка-черта
   if(!map.hasImage('uline')){ const W = 8, H = 40, px = new Uint8Array(W * H * 4);
     for(let y = H - 4; y < H; y++) for(let x = 0; x < W; x++) px.set([255, 214, 102, 255], (y * W + x) * 4);
     map.addImage('uline', {width:W, height:H, data:px}); }
-  map.addLayer({id:'lab-finns_top', type:'symbol', source:'finns_today', filter:['>',['get','pct'],10], layout:{visibility:'none',
+  map.addLayer({id:'lab-finns_top', type:'symbol', source:'finns_today', filter:['>',['get','pct'],FIN_TOP], layout:{visibility:'none',
       'text-field':['concat',['get','name'],' · ',['number-format',['get','pct'],{'locale':'ru','max-fraction-digits':1}],' %'],'text-font':FONT_B,
-      'text-size':['interpolate',['linear'],['zoom'],8,['interpolate',['linear'],['get','pct'],10,12,40,17],13,['interpolate',['linear'],['get','pct'],10,14.5,40,20]],
-      'text-offset':[0,1],'text-anchor':'top','text-allow-overlap':true,'icon-image':'uline','icon-text-fit':'both','icon-text-fit-padding':[0,2,4,2],'icon-allow-overlap':true},
+      'text-size':['interpolate',['linear'],['zoom'],8,['interpolate',['linear'],['get','pct'],FIN_TOP,11.5,40,17],13,['interpolate',['linear'],['get','pct'],FIN_TOP,14,40,20]],
+      'text-offset':[0,1],'text-anchor':'top','text-max-width':14,'text-allow-overlap':true,'icon-image':'uline','icon-text-fit':'both','icon-text-fit-padding':[0,2,4,2],'icon-allow-overlap':true},
     paint:{'text-color':'#FFE7A8','text-halo-color':'rgba(6,12,18,.9)','text-halo-width':1.5}});
   GROUPS.finns_today = (GROUPS.finns_today || ['finns_today']).concat('lab-finns_today', 'lab-finns_top');
   const clsIcon = k => ['match',['get',CLS[k].field], ...CLS[k].list.flatMap(([v, col, gl]) => [v, ripple('c-' + k + '-' + v, col, gl)]), ripple('r-pink', C.pink, 'dot')];
