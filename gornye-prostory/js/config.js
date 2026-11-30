@@ -29,8 +29,9 @@ window.GP = (function(){
     {id:'finns', name:'Горные финны', when:'XVII–XIX века', color:C.sand,
      text:'Первые жители гор. Деревни стоят на холмах («мяки») и грядах («сельки»).',
      items:[
-       {key:'resettlement', sym:'fill', color:C.sand, name:'Исторические поселения', hint:'деревни на картах XVIII–XIX веков'},
-       {key:'maki_selki', sym:'fill', color:'#E86FA0', name:'Мяки и сельки', hint:'урочища с «горными» финскими названиями'},
+       {key:'resettlement', sym:'fill', color:'#5AA6E6', name:'Исторические поселения', hint:'деревни середины XIX века по карте П. И. Кёппена; цвет — кто в них жил'},
+       {key:'old_roads', sym:'dash', color:'#8a6a4a', name:'Старинные дороги', hint:'главные дороги середины XIX века'},
+       {key:'maki_selki', sym:'fill', color:'#E86FA0', name:'Мяки и сельки', hint:'урочища с «горными» финскими названиями', off:true},
        {key:'finns_today', sym:'dot', color:'#1F44C4', name:'Горные финны сегодня', hint:'перепись 2021: цвет — доля (менее 1 %, 1–5 %, более 5 %), размер — численность (до 10, 10–100, более 100 человек)', off:true}
      ]},
     {id:'estates', name:'Усадьбы и картины', when:'XVIII–XX века', color:C.yellow,
@@ -91,7 +92,7 @@ window.GP = (function(){
 
   const FACTS = [
     {at:['amph',0], text:'Перепад высот в якобы «плоском» Петербурге больше, чем в «холмистой» Москве.'},
-    {at:['finns',1], text:'Финский топоним «мяки» (mäki — горка, холм) широко представлен в Петербурге и окрестностях. Самый известный пример — Коломяги.'},
+    {at:['finns',2], text:'Финский топоним «мяки» (mäki — горка, холм) широко представлен в Петербурге и окрестностях. Самый известный пример — Коломяги.'},
     {at:['observers',0], text:'Вокруг Петербурга три горы Парнас: в Шуваловском парке в Парголове, в усадьбе Михайловка и в Александровском парке в Пушкине.'},
     {at:['observers',2], text:'Под Петербургом есть посёлок, стоящий ровно на вершине горы, — Фёдоровское. Из него открывается вид на 360 градусов.'}
   ];
@@ -102,7 +103,7 @@ window.GP = (function(){
     5:['relief',['mask_belletazh']], 6:['relief',['mask_balcon']], 7:['relief',['vomitoria']], tiers:['relief',['sectors']],
     8:['geo',['landscape_450']], 9:['geo',['landscape_450','landscape_25']], 10:['geo',['landscape_450','landscape_25','landscape_12']],
     11:['geo',['landscape_450','landscape_25','landscape_12','landscape_7']],
-    12:['finns',['resettlement']], 13:['finns',['maki_selki']], 14:['finns',['resettlement','finns_today']],
+    12:['finns',['resettlement','old_roads']], 13:['finns',['maki_selki']], 14:['finns',['resettlement','finns_today']],
     15:['estates',['estate']], 16:['estates',['estate']], 17:['estates',['estate']], 18:['estates',['estate']], 19:['estates',['estate']], 20:['estates',['estate']],
     21:['estates',['paintings']], 22:['today',['walking','leisure']], leisure:['today',['leisure']], 23:['today',['routes']],
     trail:['views',['trail','vp_old']],
@@ -111,7 +112,7 @@ window.GP = (function(){
     pr_law:['protect',['law_zone','law_ok','law_lost','law_heights']], pr_corr:['views',['open_eco','vp_old']],
     pr_plan:['views',['vp_old','trail']], pr_open:['threats',['reserve','vp_old']]
   };
-  const ZOOM_SRC = {amphitheater_bound:'bound', historical_zones_1:'zone_1', historical_zones_2:'zone_2', historical_zones_3:'zone_3', historical_zones_4:'zone_4', historical_zones_5:'zone_5', trail:'trail', city:'law_zone'};
+  const ZOOM_SRC = {amphitheater_bound:'bound', historical_zones_1:'zone_1', historical_zones_2:'zone_2', historical_zones_3:'zone_3', historical_zones_4:'zone_4', historical_zones_5:'zone_5', trail:'trail', city:'law_zone', raivola:'zoom_raivola'};
 
   const dir = a => ['север','северо-восток','восток','юго-восток','юг','юго-запад','запад','северо-запад'][Math.round(((+a%360)+360)%360/45)%8];
   const strip = s => String(s||'').replace(/<[^>]+>/g,' ').replace(/https?:\S+/g,'').replace(/\s+/g,' ').trim();
@@ -227,7 +228,12 @@ window.GP = (function(){
     bubbles:{name:'Застройка 2005–2025', color:C.red, kicker:()=>'застройка 2005–2025', title:()=>'Новая застройка', rows:()=>[], text:()=>'', explain:()=>'Квартал, выросший на склоне за последние двадцать лет.'},
     maki_selki:{name:'Мяки и сельки', color:'#E86FA0', kicker:()=>'финское урочище', title:p=>p.name, rows:p=>[['Значение',MAKI[String(p.name||'').trim()]||''],['Сейчас',p.name_ru||'']], text:p=>strip(p.description),
       explain:p=>'«Мяки» (mäki) по-фински — холм, «сельки» (selkä) — гряда. Названия сохранили память о рельефе.'+(MAKI[String(p.name||'').trim()]?' Значение названия — наша реконструкция по финским словам.':'')},
-    resettlement:{name:'Историческое поселение', color:C.sand, kicker:()=>'историческое поселение', title:p=>p.name, rows:()=>[], text:()=>'', explain:()=>'Деревня на карте XVIII–XIX веков.'},
+    /* исторические поселения: data/resettlement.js — этничность (ethnic) и историческая справка (history) */
+    resettlement:{name:'Историческое поселение', color:'#5AA6E6',
+      kicker:p=>({'финны':'финская деревня','русские':'русское поселение','смешанное':'смешанное поселение'})[p.ethnic]||'историческое поселение',
+      title:p=>p.name||'Безымянное поселение',
+      rows:p=>[['Жители',({'финны':'финские народы: ингерманландцы, ижора, эсты, карелы','русские':'русские и другие переселенцы','смешанное':'смешанное население'})[p.ethnic]||''],['По-фински',p.fi||''],['Приход',p.parish||''],['Уезд',p.uyezd||''],['Жителей',p.pop||'']],
+      text:p=>p.history||'', explain:()=>'Этничность — по этнографической карте П. И. Кёппена 1851 года, списку деревень Инкери.ру и топонимике.'},
     finns_today:{name:'Горные финны сегодня', color:'#1F44C4', kicker:()=>'перепись 2021', title:p=>p.settlement||'Населённый пункт',
       rows:p=>[['Горные финны',`${num(p.finns)} чел.`],['Доля',`${num(p.pct)} % из ${num(p.population)} жителей`],['Финны',p.fin||''],['Ингерманландцы',p.ingr||''],['Ижорцы',p.izh||''],['Водь',p.vod||''],['Вепсы',p.veps||''],['Карелы',p.kar||''],['Район',p.mun||'']],
       text:()=>'', explain:p=>p.pct > 5 && p.finns > 10 ? 'Одно из ключевых мест расселения: значительная доля при значительной численности.' : 'Горные финны — финны, ингерманландцы, вепсы, водь, ижорцы и карелы, по данным переписи 2021 года.'},

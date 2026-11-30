@@ -184,11 +184,13 @@ const CLS = {
   mount:{field:'type', list:[['гора','#1E2B36','tri',1.35],['возвышенность','#4E6B7E','tri',0.95],['холм','#8FA9B8','tri',0.62]]},
   vp_old:{field:'todo', list:[['охранять','#E5383B','none',1],['формировать','#E8A317','none',1],['расчищать','#4F8FD0','none',1]]},
   dom_threat:{field:'status', list:[['существующая','#E5383B','fill',1],['строящаяся','#F08A24','fill',1],['потенциальная (дом.рф)','#B04FD6','fill',1]]},
+  // исторические поселения по этничности жителей (карта П. И. Кёппена 1851 г., Инкери.ру): цвета как на карте «Горные финны»
+  resettlement:{field:'ethnic', list:[['финны','#5AA6E6','fill',1],['русские','#EE7FA6','fill',1],['смешанное','#F3A650','fill',1]]},
   oopt:{field:'kind', list:[['заказник','#2F8F5B','fill',1],['памятник природы','#6DBB8A','fill',1],['Охраняемый природный ландшафт','#9CCFAE','fill',1],['природный парк','#1F6B43','fill',1]]}
 };
 const clsOff = {}; Object.keys(CLS).forEach(k => clsOff[k] = new Set());
 const BASEF = {'lab-estate':['!=',['get','type'],'Дача'], 'lab-estate-d':['==',['get','type'],'Дача']};
-const clsName = (k, v) => k === 'dom_threat' ? ({'существующая':'Построены','строящаяся':'Строятся','потенциальная (дом.рф)':'Планируются'})[v] || v : k === 'sectors' || k === 'mount' || k === 'vp_old' ? cap(v) : v;
+const clsName = (k, v) => k === 'resettlement' ? ({'финны':'Финские народы','русские':'Русские и другие','смешанное':'Смешанное население'})[v] || v : k === 'dom_threat' ? ({'существующая':'Построены','строящаяся':'Строятся','потенциальная (дом.рф)':'Планируются'})[v] || v : k === 'sectors' || k === 'mount' || k === 'vp_old' ? cap(v) : v;
 /* Иконка-«рябь»: мягкие концентрические круги и ядро со знаком (как в инфографике-референсе) */
 function ripple(name, color, glyph = 'dot', ring = 1){
   if(map.hasImage(name)) return name;
@@ -285,8 +287,14 @@ map.once('style.load', () => {
     {id:k+'-f', type:'fill', paint:{'fill-color':col,'fill-opacity':hov(0.5, 0.68)}},
     {id:k+'-p', type:'fill', paint:{'fill-pattern':ensurePattern(pat, '#ffffff'),'fill-opacity':0.45}},
     {id:k+'-l', type:'line', paint:{'line-color':col,'line-width':1.6}}], true));
-  add('resettlement', [{id:'resettlement-f', type:'fill', paint:{'fill-color':C.sand,'fill-opacity':hov(0.5, 0.75)}},
-                       {id:'resettlement-l', type:'line', paint:{'line-color':T(C.brown, C.cream),'line-width':0.8,'line-opacity':0.8}}], true);
+  // исторические поселения: финские — голубым, русские — розовым, смешанные — оранжевым
+  const ETHF = ['match',['get','ethnic'],'финны','#5AA6E6','русские','#EE7FA6','смешанное','#F3A650','#C9C2B5'];
+  const ETHL = ['match',['get','ethnic'],'финны','#2F79B6','русские','#BF4F7A','смешанное','#B9671B','#8a8378'];
+  add('resettlement', [{id:'resettlement-f', type:'fill', paint:{'fill-color':ETHF,'fill-opacity':hov(0.6, 0.85)}},
+                       {id:'resettlement-l', type:'line', paint:{'line-color':ETHL,'line-width':['interpolate',['linear'],['zoom'],8,0.6,13,1.6],'line-opacity':0.95}}], true);
+  // старинные дороги середины XIX века — пунктир с ореолом, чтобы читался и на спутнике, и на схеме
+  add('old_roads', [{id:'old_roads-c', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':T('rgba(255,255,255,0.85)','rgba(6,12,18,0.6)'),'line-width':['interpolate',['linear'],['zoom'],8,3.6,13,7]}},
+                    {id:'old_roads', type:'line', layout:{'line-join':'round'}, paint:{'line-color':T('#6b4a2c','#F3D9A6'),'line-width':['interpolate',['linear'],['zoom'],8,1.6,13,3.2],'line-dasharray':[3,1.4]}}]);
   // мяки и сельки — розовая заливка; подпись — финское имя и русское значение
   add('maki_selki', [{id:'maki_selki-f', type:'fill', paint:{'fill-color':'#E86FA0','fill-opacity':hov(0.42, 0.62)}},
                      {id:'maki_selki-l', type:'line', paint:{'line-color':'#FFB3D1','line-width':1.2}}], true);
@@ -295,9 +303,11 @@ map.once('style.load', () => {
     map.addSource('maki-pts', {type:'geojson', data:{type:'FeatureCollection', features:D.maki_selki.features.filter(f => f.properties.name).map(f => {
       const nm = String(f.properties.name).trim(), ru = (MK[nm] || '').replace(/\s*\(.*$/, '');
       return {type:'Feature', properties:{name:nm, ru:ru ? ru[0].toUpperCase() + ru.slice(1) : ''}, geometry:{type:'Point', coordinates:centroid(f.geometry)}}; })}});
-    map.addLayer(resolve({id:'lab-maki', type:'symbol', source:'maki-pts', minzoom:9.5, layout:{visibility:'none',
-      'text-field':['format',['get','name'],{'text-font':['literal',FONT_B]},'\n',{},['get','ru'],{'font-scale':0.82}],
-      'text-font':FONT_R,'text-size':['interpolate',['linear'],['zoom'],9.5,11,13,13.5],'text-max-width':11,'text-line-height':1.15,'text-padding':3},
+    // названия видны уже на общем виде амфитеатра: мелко и только финское имя, ближе — с переводом
+    map.addLayer(resolve({id:'lab-maki', type:'symbol', source:'maki-pts', layout:{visibility:'none',
+      'text-field':['step',['zoom'],['get','name'],9.5,['format',['get','name'],{'text-font':['literal',FONT_B]},'\n',{},['get','ru'],{'font-scale':0.82}]],
+      'text-font':FONT_B,'text-size':['interpolate',['linear'],['zoom'],7.5,8.5,9.5,11,13,13.5],'text-max-width':9,'text-line-height':1.15,'text-padding':1,
+      'text-variable-anchor':['center','top','bottom','left','right','top-left','top-right','bottom-left','bottom-right'],'text-radial-offset':0.4},
       paint:{'text-color':T('#7a1f48','#FFD3E6'),'text-halo-color':T('rgba(255,255,255,0.95)','rgba(6,12,18,0.85)'),'text-halo-width':1.4}}));
     GROUPS.maki_selki.push('lab-maki');
   }
@@ -404,9 +414,17 @@ map.once('style.load', () => {
     'circle-stroke-color':'#13232F','circle-stroke-width':0.8,'circle-opacity':hov(0.95, 1)}}], true);
   map.addLayer({id:'lab-finns_today', type:'symbol', source:'finns_today', minzoom:8.5, layout:{visibility:'none','text-field':['get','name'],'text-font':FONT_B,'text-size':11,
       'text-offset':[0,0.9],'text-anchor':'top','text-padding':3},
-    filter:['any',['all',['>',['get','pct'],5],['>',['get','finns'],10]],['all',['>=',['get','pct'],1],['>',['get','finns'],100]]],
+    filter:['all',['<=',['get','pct'],20],['any',['all',['>',['get','pct'],5],['>',['get','finns'],10]],['all',['>=',['get','pct'],1],['>',['get','finns'],100]]]],
     paint:{'text-color':'#C9D6FF','text-halo-color':'rgba(6,12,18,.85)','text-halo-width':1.3}});
-  GROUPS.finns_today = (GROUPS.finns_today || ['finns_today']).concat('lab-finns_today');
+  // самые финские места (доля финнов больше 20 %) — подписаны всегда и подчёркнуты: под текст растягивается картинка-черта
+  if(!map.hasImage('uline')){ const W = 8, H = 40, px = new Uint8Array(W * H * 4);
+    for(let y = H - 4; y < H; y++) for(let x = 0; x < W; x++) px.set([255, 214, 102, 255], (y * W + x) * 4);
+    map.addImage('uline', {width:W, height:H, data:px}); }
+  map.addLayer({id:'lab-finns_top', type:'symbol', source:'finns_today', filter:['>',['get','pct'],20], layout:{visibility:'none',
+      'text-field':['concat',['get','name'],' · ',['to-string',['round',['get','pct']]],' %'],'text-font':FONT_B,'text-size':['interpolate',['linear'],['zoom'],8,12,13,15],
+      'text-offset':[0,1],'text-anchor':'top','text-allow-overlap':true,'icon-image':'uline','icon-text-fit':'both','icon-text-fit-padding':[0,2,4,2],'icon-allow-overlap':true},
+    paint:{'text-color':'#FFE7A8','text-halo-color':'rgba(6,12,18,.9)','text-halo-width':1.5}});
+  GROUPS.finns_today = (GROUPS.finns_today || ['finns_today']).concat('lab-finns_today', 'lab-finns_top');
   const clsIcon = k => ['match',['get',CLS[k].field], ...CLS[k].list.flatMap(([v, col, gl]) => [v, ripple('c-' + k + '-' + v, col, gl)]), ripple('r-pink', C.pink, 'dot')];
   // zoom можно использовать только на верхнем уровне interpolate — множитель класса кладём внутрь каждой ступени
   const clsMul = k => ['match',['get',CLS[k].field], ...CLS[k].list.flatMap(([v, , , m]) => [v, m]), 1];
@@ -514,9 +532,13 @@ map.once('style.load', () => {
   lab('lab-epoch', 'labels', {'text-field':['get','name'],'text-size':['interpolate',['linear'],['zoom'],8,12,12,15],'text-max-width':9,'text-line-height':1.2},
     {'text-color':['match',['get','epoch'],['e450','e25','e12','e7'],'#F29A3F','finns',C.sand,'estates',C.yellow,TXT1]}, {filter:['==',['get','kind'],'none']});
   // названия исторических поселений из самого слоя
-  if(D.resettlement){ map.addSource('resettle-pts', {type:'geojson', data:{type:'FeatureCollection', features:D.resettlement.features.filter(f => f.properties.name).map(f => ({type:'Feature', properties:{name:f.properties.name}, geometry:{type:'Point', coordinates:centroid(f.geometry)}}))}});
-    lab('lab-resettlement', 'resettle-pts', {visibility:'none','text-field':['get','name'],'text-size':['interpolate',['linear'],['zoom'],9,10.5,13,13],'text-font':['Geologica SemiBold'],'text-padding':3}, {'text-color':'#F2C08A'}, {minzoom:9.5});
+  if(D.resettlement){ map.addSource('resettle-pts', {type:'geojson', data:{type:'FeatureCollection', features:D.resettlement.features.filter(f => f.properties.name).map(f => ({type:'Feature', properties:{name:f.properties.name, ethnic:f.properties.ethnic}, geometry:{type:'Point', coordinates:centroid(f.geometry)}}))}});
+    lab('lab-resettlement', 'resettle-pts', {visibility:'none','text-field':['get','name'],'text-size':['interpolate',['linear'],['zoom'],9,10.5,13,13],'text-font':['Geologica SemiBold'],'text-padding':3},
+      {'text-color':T(['match',['get','ethnic'],'финны','#1F5F96','русские','#9C2F5C','смешанное','#8E4E12','#3b3b3b'],['match',['get','ethnic'],'финны','#B9DCF8','русские','#FBC2D6','смешанное','#F9D29B','#F2C08A'])}, {minzoom:9.5});
     (GROUPS.resettlement = GROUPS.resettlement || []).push('lab-resettlement'); }
+  // названия старинных дорог — вдоль линии
+  if(D.old_roads && GROUPS.old_roads){ lab('lab-old_roads', 'old_roads', {visibility:'none','symbol-placement':'line','text-field':['get','name'],'text-size':['interpolate',['linear'],['zoom'],9,10.5,13,12.5],'text-font':FONT_R,'symbol-spacing':380,'text-letter-spacing':0.04},
+      {'text-color':T('#6b4a2c','#F3D9A6')}, {minzoom:9}); GROUPS.old_roads.push('lab-old_roads'); }
   lab('lab-vom', 'labels', {'text-field':['slice',['get','name'],10],'text-size':['interpolate',['linear'],['zoom'],8,11.5,12,14],'text-max-width':9,'text-font':['Geologica SemiBold']},
     {'text-color':C.blue3}, {filter:['==',['get','kind'],'vomitoria']});
   GROUPS.vomitoria.push('lab-vom');
@@ -947,7 +969,7 @@ function applyStep(id, st){
       if(f){ lastZoomKey = id + ':route:' + st.route; map.fitBounds(bboxOf({features:[f]}), {padding:viewPad(), maxZoom:13, duration:1600, pitch:camPitch(), essential:true}); }
       return; }
     const z = st.zoom || 'amphitheater_bound', key = id + ':' + z;
-    if(key !== lastZoomKey){ lastZoomKey = key; fitTo(ZOOM_SRC[z] || 'bound', z === 'amphitheater_bound' ? 9.6 : z === 'city' ? 9.8 : 11.5); }
+    if(key !== lastZoomKey){ lastZoomKey = key; fitTo(ZOOM_SRC[z] || 'bound', z === 'amphitheater_bound' ? 9.6 : z === 'city' ? 9.8 : z === 'raivola' ? 13 : 11.5); }
   });
 }
 // трек маршрута в GPX — для навигатора или приложения вроде OsmAnd / Strava
@@ -970,6 +992,35 @@ function routeStrip(name){
     <p><button type="button" class="btn btn-gpx" data-gpx="${esc(name)}">Скачать трек для GPS (.gpx)</button></p>
     ${sh.length ? `<div class="photos photos-round">${sh.map(x => `<a class="fig" href="#/view/${x.v.p.code}" title="${esc(x.v.p.name)}"><img src="media/vp/${x.id}.t.webp" alt="${esc(x.v.p.name)}" loading="lazy"></a>`).join('')}</div>` : ''}`;
 }
+/* Графики внутри шагов глав (поле chart у шага) */
+const CHARTS = {
+  /* «Финны — выше, русские — ниже»: доля деревень по высоте над уровнем моря, шаг 10 м.
+     Числа — с карты «Горные финны» (высота деревни — среднее по полигону, FABDEM 30 м): 372 финских и 92 русских деревни. */
+  finns_height(){
+    const fin = [10,25,28,31,50,56,44,31,23,35,17,13,5,3,1,0], rus = [14,25,19,12,5,7,6,1,0,1,1,1,0,0,0,0];
+    const nF = fin.reduce((a, b) => a + b, 0), nR = rus.reduce((a, b) => a + b, 0), medF = 59, medR = 23;
+    const W = 340, H = 168, L = 34, R = 8, Tp = 26, B = 30, w = W - L - R, h = H - Tp - B, max = 30;
+    const X = m => L + m / 160 * w, Y = p => Tp + h - p / max * h;
+    const step = arr => { const n = arr.reduce((a, b) => a + b, 0); let d = `M${X(0)} ${Y(0)}`; arr.forEach((v, i) => { const y = Y(v / n * 100).toFixed(1); d += `V${y}H${X((i + 1) * 10).toFixed(1)}`; }); return d + `V${Y(0)}Z`; };
+    const grid = [0, 10, 20, 30].map(p => `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" class="ch-grid"/><text x="${L - 5}" y="${Y(p) + 3.5}" text-anchor="end">${p} %</text>`).join('');
+    const ax = [0, 20, 40, 60, 80, 100, 120, 140, 160].map(m => `<text x="${X(m)}" y="${H - B + 13}" text-anchor="middle">${m}</text>`).join('');
+    const med = (m, cls, lbl, anchor) => `<line x1="${X(m)}" x2="${X(m)}" y1="${Tp - 4}" y2="${Y(0)}" class="ch-med ${cls}"/><text x="${X(m) + (anchor === 'end' ? 6 : -6)}" y="${Tp - 8}" class="ch-mt ${cls}" text-anchor="${anchor}">${lbl}</text>`;
+    return `<figure class="chart chart-eth" aria-label="Финские деревни стоят выше русских: медиана высоты ${medF} м против ${medR} м">
+      <figcaption><b>Финны — выше, русские — ниже</b><span>Доля деревень по высоте над уровнем моря, шаг 10 м</span></figcaption>
+      <svg viewBox="0 0 ${W} ${H}" role="img">
+        <defs><linearGradient id="chRelief" x1="0" x2="1"><stop offset="0" stop-color="#6E9F8F" stop-opacity=".45"/><stop offset=".25" stop-color="#A9C6A3" stop-opacity=".4"/><stop offset=".5" stop-color="#F3E6BF" stop-opacity=".45"/><stop offset="1" stop-color="#FBE7C4" stop-opacity=".45"/></linearGradient></defs>
+        <rect x="${L}" y="${Y(max)}" width="${w}" height="${h}" fill="url(#chRelief)"/>
+        ${grid}
+        <path d="${step(rus)}" class="ch-rus"/><path d="${step(fin)}" class="ch-fin"/>
+        <line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" class="ch-axis"/>
+        ${med(medR, 'rus', `медиана ${medR} м`, 'end')}${med(medF, 'fin', `медиана ${medF} м`, 'start')}
+        <g class="ch-ax">${ax}</g><text x="${L + w / 2}" y="${H - 3}" text-anchor="middle" class="ch-xl">высота над уровнем моря, м</text>
+      </svg>
+      <p class="ch-key"><span><i class="k-fin"></i>финны (${nF}) · медиана ${medF} м</span><span><i class="k-rus"></i>русские (${nR}) · медиана ${medR} м</span></p>
+      <p class="small">Фон — цвета рельефа на карте. Высота деревни — среднее по её полигону, по цифровой модели рельефа FABDEM (30 м).</p>
+    </figure>`;
+  }
+};
 function renderStory(id, n){
   const steps = STEPS[id] || [], s = STORIES.find(x => x.id === id);
   if(!s || !steps.length){ location.replace('#/'); return; }
@@ -984,6 +1035,7 @@ function renderStory(id, n){
       <h2 class="st-h">${esc(st.title)}</h2>
       ${media}
       <div class="prose">${(st.text || []).map(p => `<p>${p}</p>`).join('')}</div>
+      ${st.chart && CHARTS[st.chart] ? CHARTS[st.chart]() : ''}
       ${st.route ? routeStrip(st.route) : ''}
       ${fi >= 0 ? `<aside class="fact"><b>Факт</b><p>${esc(FACTS[fi].text)}</p></aside>` : ''}
     </section>`; }).join('');
@@ -1022,7 +1074,7 @@ const OFF = {}; THEMES.forEach(t => OFF[t.id] = new Set(t.items.filter(i => i.of
 const LISTS = {
   relief:[['mount', f => f.properties.name, (a, b) => (b.properties.height_value||0) - (a.properties.height_value||0), p => [p.type, p.height_value ? num(p.height_value) + ' м' : ''].filter(Boolean).join(', ')]],
   geo:[['landscape_450'],['landscape_25'],['landscape_12'],['landscape_7']],
-  finns:[['maki_selki', f => f.properties.name, null, p => p.name_ru ? 'сейчас ' + p.name_ru : 'урочище']],
+  finns:[['resettlement', f => f.properties.name, null, null], ['maki_selki', f => f.properties.name, null, p => p.name_ru ? 'сейчас ' + p.name_ru : 'урочище']],
   estates:[['estate', f => f.properties.name, (a, b) => (a.properties.type === 'Дача') - (b.properties.type === 'Дача'), p => p.type || 'усадьба'], ['paintings', f => f.properties.name, null, null]],
   today:[['routes', f => f.properties.name, null, () => 'пеший маршрут'], ['leisure', f => f.properties.name, null, p => p.kind || 'досуг']],
   threats:[['mount_lost', null, null, () => 'утраченная вершина'], ['reserve', null, (a, b) => b.properties.area_ha - a.properties.area_ha, p => [p.tier, p.sector].filter(Boolean).join(', ')]],
@@ -1075,7 +1127,7 @@ const INDEX = (() => {
   out.forEach(x => { if(x.key !== 'paintings') return; const a = D.paintings.features[x.i].properties.author; if(a) x.low += ' ' + String(a).toLowerCase().replace(/ё/g,'е'); });
   addAll('routes', p => p.name, () => 'пеший маршрут');
   addAll('leisure', p => p.name, p => p.kind || 'досуг');
-  addAll('resettlement', p => p.name, () => 'историческое поселение');
+  addAll('resettlement', p => p.name, p => INFO.resettlement.kicker(p));
   addAll('oopt', p => p.name, p => p.kind);
   (D.vp_new?.features||[]).forEach(f => out.push({view:f.properties.code, name:f.properties.code + ' ' + f.properties.name, sub:'предлагаемая видовая точка', low:(f.properties.code + ' ' + f.properties.name).toLowerCase().replace(/ё/g,'е')}));
   (D.vp_old?.features||[]).forEach(f => out.push({view:f.properties.code, name:f.properties.code + (f.properties.name ? ' ' + f.properties.name : ''), sub:'точка экспедиции', low:(f.properties.code + ' ' + (f.properties.name||'')).toLowerCase().replace(/ё/g,'е')}));

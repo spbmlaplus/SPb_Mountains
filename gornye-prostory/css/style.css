@@ -449,6 +449,25 @@ body.panel-off .panel{display:none}
 .paint-mk span{display:block;width:100%;height:100%;border:3px solid #F3EFE6;outline:1px solid #6A4220;background:#13232F center/cover no-repeat;box-shadow:0 3px 8px rgba(0,0,0,.55);transition:transform .15s}
 .paint-mk:hover{z-index:5}
 .paint-mk:hover span{transform:scale(1.7)}
+/* график в шаге главы: «Финны — выше, русские — ниже» */
+.chart{margin:20px 0 0;padding:14px 14px 10px;border:1px solid var(--grey);background:#FCFBF8}
+.chart figcaption b{display:block;font-weight:500;font-size:16px;line-height:1.25}
+.chart figcaption span{display:block;font-size:13px;color:var(--mid);margin-top:2px}
+.chart svg{display:block;width:100%;height:auto;margin-top:6px;font:400 9.5px/1 var(--font);fill:#4a4f55}
+.chart .ch-grid{stroke:#fff;stroke-width:.8;opacity:.9}
+.chart .ch-axis{stroke:#13232F;stroke-width:1}
+.chart .ch-fin{fill:#5AA6E6;fill-opacity:.62;stroke:#2F79B6;stroke-width:1.2}
+.chart .ch-rus{fill:#EE7FA6;fill-opacity:.7;stroke:#BF4F7A;stroke-width:1.2}
+.chart .ch-med{stroke-width:1.4;stroke-dasharray:3 2.4}
+.chart .ch-med.fin{stroke:#2F79B6}.chart .ch-med.rus{stroke:#BF4F7A}
+.chart .ch-mt{font-weight:500;font-size:10.5px}.chart .ch-mt.fin{fill:#1F4F7E}.chart .ch-mt.rus{fill:#8E2A52}
+.chart .ch-xl{font-size:10px;fill:#13232F}
+.chart .ch-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-top:6px}
+.chart .ch-key span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.chart .ch-key i{display:inline-block;width:16px;height:10px;border:1px solid}
+.chart .ch-key .k-fin{background:rgba(90,166,230,.62);border-color:#2F79B6}
+.chart .ch-key .k-rus{background:rgba(238,127,166,.7);border-color:#BF4F7A}
+.chart .small{margin-top:4px;font-size:12px;color:var(--mid)}
 /* подпись картины при наведении: название и художник. Только там, где есть мышь — на телефоне нажатие сразу открывает карточку */
 .paint-tip{position:absolute;left:50%;bottom:calc(100% + 18px);width:max-content;max-width:240px;padding:7px 10px 8px;background:var(--black);color:var(--white);font:400 13px/1.3 var(--font);font-style:normal;text-align:left;white-space:normal;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,4px);transition:opacity .15s, transform .15s, visibility .15s;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .paint-tip b{display:block;font-weight:500}
