@@ -38,7 +38,7 @@ window.GP = (function(){
     {id:'estates', name:'Усадьбы и картины', when:'XVIII–XX века', color:C.yellow,
      text:'Дворцы и дачи на гребнях и уступах, поставленные ради вида на столицу, и места, откуда писали пейзажи.',
      items:[
-       {key:'estate', sym:'diamond', color:C.yellow, name:'Усадьбы, дачи, дворцы', hint:'488 объектов'},
+       {key:'estate', sym:'diamond', color:C.yellow, name:'Усадьбы, дачи, дворцы', hint:'489 объектов'},
        {key:'paintings', sym:'square', color:C.cream, name:'Точки живописи', hint:'откуда художник смотрел на пейзаж'}
      ]},
     {id:'today', name:'Горы сейчас', when:'сегодня', color:C.pink,
