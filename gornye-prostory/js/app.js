@@ -757,6 +757,7 @@ function topStory(key, p){
 function photosOf(key, p){
   const out = [];
   const w = wikiOf(key, p); if(w && w.img) out.push(w.img);
+  if(key === 'estate' && Array.isArray(p.photos)) p.photos.forEach(u => out.push(u));   // свои снимки усадьбы (например, с Яндекс Карт)
   if(key === 'mount' && M.mount[String(p.fid)]) M.mount[String(p.fid)].forEach(n => out.push(`media/mount/${n}.webp`));
   if(key === 'paintings' && M.paintings.includes(String(p.fid))) out.push(`media/paint/${p.fid}.webp`);
   if(key === 'photo_points' && M.viewpoints.includes(String(p.id))) out.push(`media/vp/${p.id}.webp`);
@@ -1344,6 +1345,7 @@ function openObject(key, i, fly){
     <h1 class="h-step">${esc(title)}</h1>
     ${photos.length ? `<div class="photos${key === 'routes' ? ' photos-round' : ''}">${photos.map((u, k) => `<figure class="fig" data-zoom="${u}" data-cap="${esc(cap)}"><img src="${key === 'routes' ? thumbOf(u) : u}" alt="${esc(title)}, фото ${k + 1}" referrerpolicy="no-referrer"></figure>`).join('')}</div>` : ''}
     ${key === 'leisure' && LEISURE_PHOTO[p.name] ? `<p class="small">Фото: <a href="${LEISURE_PHOTO[p.name].link}" target="_blank" rel="noopener">${LEISURE_PHOTO[p.name].site}</a>${photos.length > 1 ? '; остальные — снимки нашей экспедиции рядом' : ''}.</p>` : key === 'leisure' && photos.length ? '<p class="small">Снимок нашей экспедиции рядом с этим местом.</p>' : ''}
+    ${key === 'estate' && p.photo_src ? `<p class="small credit">Фото: <a href="${esc(p.photo_src)}" target="_blank" rel="noopener">Яндекс Карты</a></p>` : ''}
     ${wk && wk.img ? `<p class="small credit">Фото: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(wk.f || '')}" target="_blank" rel="noopener">Викисклад</a></p>` : ''}
     ${topStory(key, p)}
     ${text ? `<div class="prose">${text.split(/\n+/).map(x => `<p>${esc(x)}</p>`).join('')}</div>` : ''}
