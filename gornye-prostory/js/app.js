@@ -820,28 +820,56 @@ const panelEl = $('panel'), panelGrab = $('pGrab'), stage = panelEl.parentElemen
 const mobilePanel = matchMedia('(max-width: 820px)');
 // на телефоне колонка текста — выдвижная шторка снизу во всех разделах с картой
 const mountPanelActive = () => mobilePanel.matches && body.dataset.view !== 'gallery' && !body.classList.contains('intro') && !body.classList.contains('panel-off');
-let panelCollapsed = false, panelTouch = null;
-
-function setPanelCollapsed(collapsed){
-  panelCollapsed = collapsed;
+/* Шторка лежит поверх карты и встаёт в одно из четырёх положений: полоска, низко, середина (как раньше), высоко.
+   Карта под шторкой не меняет ни размер, ни положение, ни масштаб: у неё постоянный отступ снизу,
+   равный шторке в среднем положении, поэтому всё, что карта показывает, попадает в видимую часть. */
+const SHEET_PEEK = 46, SHEET_MID = 2;
+const sheetSnaps = () => { const H = stage.clientHeight || innerHeight; return [SHEET_PEEK, Math.round(H * .3), Math.round(H * .58), Math.round(H * .9)]; };
+let sheetIdx = SHEET_MID, sheetPx = 0, panelTouch = null, mapPadB = -1, dragEndAt = 0;
+function setSheetPx(px){
+  sheetPx = px; stage.style.setProperty('--sheet-px', `${Math.round(px)}px`);
+  // шторка почти до верха — значки масштаба и «i» налезли бы на кнопки карты, прячем их
+  body.classList.toggle('sheet-high', px > (stage.clientHeight || innerHeight) - 150);
+}
+function setSheet(idx){
+  const S = sheetSnaps(); sheetIdx = Math.max(0, Math.min(S.length - 1, idx));
+  const collapsed = sheetIdx === 0;
   if(collapsed && panelEl.contains(document.activeElement)) panelGrab.focus({preventScroll:true});
   body.classList.toggle('panel-collapsed', collapsed);
   panelGrab.setAttribute('aria-expanded', String(!collapsed));
   panelGrab.setAttribute('aria-label', collapsed ? 'Показать описание' : 'Свернуть описание');
+  setSheetPx(S[sheetIdx]);
 }
+function setPanelCollapsed(collapsed){
+  if(collapsed) setSheet(0);
+  else if(sheetIdx === 0) setSheet(SHEET_MID);
+  else setSheet(sheetIdx);
+}
+// включает режим шторки и постоянный отступ карты снизу; вызывается при переходах и изменении размера окна
+function syncSheet(){
+  const on = mountPanelActive();
+  body.classList.toggle('sheet', on);
+  if(on) setSheet(sheetIdx);
+  const pad = on ? sheetSnaps()[SHEET_MID] : (body.classList.contains('intro') || !mobilePanel.matches ? 0 : mapPadB);
+  if(pad === mapPadB || pad < 0) return;
+  // карта летит к шагу главы — не обрываем полёт, отступ поменяем, когда она остановится
+  if(map.isMoving()){ if(!padWait){ padWait = true; map.once('moveend', () => { padWait = false; syncSheet(); }); } return; }
+  mapPadB = pad; map.jumpTo({padding:{top:0, left:0, right:0, bottom:pad}});
+}
+let padWait = false;
 function endPanelTouch(){
   panelTouch = null;
   body.classList.remove('panel-dragging');
-  stage.style.removeProperty('--panel-drag');
 }
-panelGrab.addEventListener('click', () => setPanelCollapsed(!panelCollapsed));
+panelGrab.addEventListener('click', () => { if(performance.now() - dragEndAt < 400) return; setSheet(sheetIdx === 0 ? SHEET_MID : 0); });
 panelEl.addEventListener('touchstart', e => {
   if(!mountPanelActive()) return;
   if(e.touches.length !== 1){ endPanelTouch(); return; }
-  // Жест из текста начинается только у верхней границы прокрутки.
-  if(pBody.contains(e.target) && pBody.scrollTop > 1) return;
   const touch = e.touches[0];
-  panelTouch = {x:touch.clientX, y:touch.clientY, id:touch.identifier, dragging:false};
+  // жест по тексту: вверх — сперва поднять шторку, вниз — опустить, только если текст прокручен к началу
+  const inBody = pBody.contains(e.target) || $('mapKey').contains(e.target);
+  const scroller = inBody ? (pBody.contains(e.target) ? pBody : $('mapKey')) : null;
+  panelTouch = {x:touch.clientX, y:touch.clientY, id:touch.identifier, dragging:false, scroller, start:sheetPx, t:e.timeStamp, lastY:touch.clientY, lastT:e.timeStamp, v:0};
 }, {passive:true});
 panelEl.addEventListener('touchmove', e => {
   if(!panelTouch) return;
@@ -850,27 +878,50 @@ panelEl.addEventListener('touchmove', e => {
   if(touch.identifier !== panelTouch.id) return;
   const dx = touch.clientX - panelTouch.x, dy = touch.clientY - panelTouch.y;
   if(!panelTouch.dragging){
-    if(Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
-    if(Math.abs(dx) >= Math.abs(dy) || (panelCollapsed ? dy >= 0 : dy <= 0)){ endPanelTouch(); return; }
+    if(Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+    if(Math.abs(dx) >= Math.abs(dy)){ endPanelTouch(); return; }
+    const S = sheetSnaps(), sc = panelTouch.scroller;
+    if(sc){
+      const up = dy < 0;
+      if(up && sheetIdx >= S.length - 1){ endPanelTouch(); return; }   // шторка уже наверху — обычная прокрутка текста
+      if(!up && sc.scrollTop > 1){ endPanelTouch(); return; }          // текст прокручен — сначала листаем его назад
+      if(up && sc.scrollTop > 1){ endPanelTouch(); return; }
+    }
     panelTouch.dragging = true;
+    panelTouch.y = touch.clientY;   // без рывка на пороге
     body.classList.add('panel-dragging');
   }
   e.preventDefault();
-  stage.style.setProperty('--panel-drag', `${dy}px`);
+  const S = sheetSnaps();
+  const dt = Math.max(1, e.timeStamp - panelTouch.lastT);
+  panelTouch.v = .7 * ((touch.clientY - panelTouch.lastY) / dt) + .3 * panelTouch.v;
+  panelTouch.lastY = touch.clientY; panelTouch.lastT = e.timeStamp;
+  const px = Math.max(S[0], Math.min(S[S.length - 1], panelTouch.start - (touch.clientY - panelTouch.y)));
+  setSheetPx(px);
 }, {passive:false});
 panelEl.addEventListener('touchend', e => {
   if(!panelTouch) return;
   const touch = Array.from(e.changedTouches).find(t => t.identifier === panelTouch.id);
   if(!touch) return;
-  const dy = touch.clientY - panelTouch.y;
-  const commit = panelTouch.dragging && (panelCollapsed ? dy <= -48 : dy >= 48);
-  // Сначала возвращаем переход, чтобы панель плавно дошла до конечного положения.
+  const wasDragging = panelTouch.dragging, v = panelTouch.v;   // v > 0 — палец идёт вниз
+  // Сначала возвращаем переход, чтобы шторка плавно дошла до положения.
   endPanelTouch();
-  if(commit) setPanelCollapsed(!panelCollapsed);
+  if(!wasDragging) return;
+  dragEndAt = performance.now();
+  const S = sheetSnaps();
+  let idx;
+  if(Math.abs(v) > .45){
+    // быстрый взмах — к следующему положению в его сторону
+    idx = v < 0 ? S.findIndex(s => s > sheetPx + 4) : S.length - 1 - [...S].reverse().findIndex(s => s < sheetPx - 4);
+    if(idx < 0 || idx >= S.length) idx = v < 0 ? S.length - 1 : 0;
+  } else {
+    idx = S.reduce((best, s, i) => Math.abs(s - sheetPx) < Math.abs(S[best] - sheetPx) ? i : best, 0);
+  }
+  setSheet(idx);
 });
-panelEl.addEventListener('touchcancel', endPanelTouch);
-mobilePanel.addEventListener('change', () => { endPanelTouch(); setPanelCollapsed(false); });
-new ResizeObserver(() => { if(mountPanelActive()) map.resize(); }).observe($('map'));
+panelEl.addEventListener('touchcancel', () => { endPanelTouch(); setSheet(sheetIdx); });
+mobilePanel.addEventListener('change', () => { endPanelTouch(); sheetIdx = SHEET_MID; syncSheet(); });
+new ResizeObserver(() => { syncSheet(); if(mountPanelActive()) map.resize(); }).observe(stage);
 
 function panel(top, html, foot){
   pTop.innerHTML = top; pBody.innerHTML = html; pBody.scrollTop = 0;
@@ -1012,7 +1063,7 @@ function applyStep(id, st){
       if(f){ lastZoomKey = id + ':route:' + st.route; map.fitBounds(bboxOf({features:[f]}), {padding:viewPad(), maxZoom:13, duration:1600, pitch:camPitch(), essential:true}); }
       return; }
     const z = st.zoom || 'amphitheater_bound', key = id + ':' + z;
-    if(key !== lastZoomKey){ lastZoomKey = key; fitTo(ZOOM_SRC[z] || 'bound', z === 'amphitheater_bound' ? 9.6 : z === 'city' ? 9.8 : z === 'raivola' ? 13 : 11.5); }
+    if(key !== lastZoomKey){ lastZoomKey = key; fitTo(ZOOM_SRC[z] || 'bound', z === 'amphitheater_bound' ? 9.6 : z === 'city' ? 9.8 : z === 'raivola' ? 11.5 : 11.5); }
   });
 }
 // трек маршрута в GPX — для навигатора или приложения вроде OsmAnd / Strava
@@ -1078,6 +1129,7 @@ function renderStory(id, n){
       <h2 class="st-h">${esc(st.title)}</h2>
       ${media}
       <div class="prose">${(st.text || []).map(p => typeof p === 'string' ? `<p>${p}</p>`
+        : p.chart ? (CHARTS[p.chart] ? CHARTS[p.chart]() : '')   // график между абзацами
         : `<figure class="fig" data-zoom="${p.img}" data-cap="${esc(p.cap)}"><img src="${p.img}" alt="${esc(p.cap)}" loading="lazy" decoding="async"><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>
       ${st.chart && CHARTS[st.chart] ? CHARTS[st.chart]() : ''}
       ${st.route ? routeStrip(st.route) : ''}
@@ -1935,8 +1987,9 @@ function route(e){
   else if(lastView === 'story' && oldHash.startsWith('#/story/')) storyReturn = oldHash;
   navJump = false;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === view || (a.dataset.nav === 'home' && view === 'story') || (a.dataset.nav === 'views' && view === 'view') || (a.dataset.nav === 'mounts' && view === 'mount')));
-  endPanelTouch(); setPanelCollapsed(false);
-  body.dataset.view = view; card = null; tip.hidden = true;
+  endPanelTouch();
+  body.dataset.view = view;
+  syncSheet(); setPanelCollapsed(false); card = null; tip.hidden = true;
   // любой переход стирает следы прошлой карточки: лучи от доминанты, сектор снимка, выделение
   whenReady(() => { map.getSource('domrays')?.setData(EMPTY); clearCone(); setSel(null); });
   if(view !== 'story') $('mapKey').hidden = true;
