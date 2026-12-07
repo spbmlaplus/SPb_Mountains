@@ -1220,12 +1220,13 @@ function renderStory(id, n){
     try{ history.replaceState(null, '', `#/story/${id}/${k}`); }catch(e){} };
   // пока панель докручивается до нужного шага по ссылке, наблюдатель не должен сбивать его на первый
   let settled = n <= 1;
-  // активный шаг — последний, чей верх уже поднялся выше линии на 35% высоты колонки; у конца прокрутки — последний шаг.
+  // активный шаг — последний, чей верх уже поднялся выше линии на 30% высоты панели; у конца прокрутки — последний шаг.
   // Считаем по положению всех шагов, а не по списку изменений наблюдателя: иначе, когда в полосу попадали
   // два шага сразу, следующий шаг мог так и не включиться.
   const stEls = [...pBody.querySelectorAll('.st')];
   const pick = () => { if(!settled || !stEls.length || !stEls[0].isConnected) return;
-    const r = pBody.getBoundingClientRect(), line = r.top + r.height * .35;
+    // линию меряем от высоты всей панели: колонка текста меняет высоту вместе с легендой шага, и шаг мог бы мигать на границе
+    const line = pBody.getBoundingClientRect().top + panelEl.getBoundingClientRect().height * .3;
     let k = +stEls[0].dataset.n;
     if(pBody.scrollTop + pBody.clientHeight >= pBody.scrollHeight - 4) k = +stEls[stEls.length - 1].dataset.n;
     else stEls.forEach(el => { if(el.getBoundingClientRect().top <= line) k = +el.dataset.n; });
