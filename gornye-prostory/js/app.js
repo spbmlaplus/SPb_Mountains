@@ -1947,7 +1947,11 @@ function focusObject(key, i){
   if(location.hash === '#/map/' + theme) route(); else location.hash = '#/map/' + theme;
 }
 let pending = null;
-function lightbox(src, capt){ $('lbImg').src = src; $('lbImg').alt = capt || ''; $('lbCap').textContent = capt || ''; $('lightbox').hidden = false; $('lbX').focus(); }
+function lightbox(src, capt){
+  // широкая панорама открывается во всю высоту и листается вбок
+  const lb = $('lightbox'), im = $('lbImg'); lb.classList.remove('lb-pano'); lb.scrollLeft = 0;
+  im.onload = () => { if(im.naturalWidth / im.naturalHeight > 3) lb.classList.add('lb-pano'); };
+  $('lbImg').src = src; $('lbImg').alt = capt || ''; $('lbCap').textContent = capt || ''; $('lightbox').hidden = false; $('lbX').focus(); }
 const closeLightbox = () => { $('lightbox').hidden = true; };
 $('lbX').onclick = closeLightbox;
 $('lightbox').onclick = e => { if(e.target.id === 'lightbox') closeLightbox(); };
