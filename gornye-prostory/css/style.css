@@ -210,6 +210,10 @@ body[data-view="gallery"] .panel, body[data-view="gallery"] .mapbar{display:none
 .lightbox img{max-width:100%;max-height:82vh}
 .lightbox p{color:#fff;font-size:14px}
 .lightbox button{position:absolute;right:24px;top:16px;color:#fff;font-size:14px;border:1px solid #fff;height:36px;padding:0 14px}
+.lightbox.lb-pano{overflow-x:auto;align-items:flex-start;overscroll-behavior:contain}
+.lightbox.lb-pano img{max-width:none;width:auto;height:min(72vh, 900px);flex:none}
+.lightbox.lb-pano p{position:sticky;left:0;max-width:calc(100vw - 48px)}
+.lightbox.lb-pano button{position:fixed}
 
 /* ---------- узкие экраны ---------- */
 @media (max-width:1100px){ :root{--panel:380px} .top nav{gap:18px} .top nav a{font-size:16px} .logo{font-size:20px} }
