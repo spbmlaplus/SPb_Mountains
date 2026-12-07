@@ -1113,6 +1113,72 @@ const CHARTS = {
       <p class="ch-key"><span><i class="k-fin"></i>финны (${nF}) · медиана ${medF} м</span><span><i class="k-rus"></i>русские (${nR}) · медиана ${medR} м</span></p>
       <p class="small">Фон — цвета рельефа на карте. Высота деревни — среднее по её полигону, по цифровой модели рельефа FABDEM (30 м).</p>
     </figure>`;
+  },
+  /* «Русские — ближе к воде»: доля деревень по расстоянию до залива, Невы и озёр. Те же 372 финских и 92 русских деревни. */
+  finns_water(){
+    const cats = ['до 1', '1–3', '3–6', '6–10', '>10'], rus = [18, 22, 12, 22, 26], fin = [4, 6, 14, 23, 53];
+    const W = 340, H = 172, L = 30, R = 8, Tp = 26, B = 32, w = W - L - R, h = H - Tp - B, max = 60, gw = w / cats.length, bw = gw * .34;
+    const Y = p => Tp + h - p / max * h;
+    const grid = [0, 20, 40, 60].map(p => `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" class="ch-grid ch-grid-d"/><text x="${L - 5}" y="${Y(p) + 3.5}" text-anchor="end">${p} %</text>`).join('');
+    const bars = cats.map((c, i) => { const cx = L + gw * (i + .5);
+      return `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Y(rus[i]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(rus[i])).toFixed(1)}" class="ch-rus"/>
+        <rect x="${(cx + 1).toFixed(1)}" y="${Y(fin[i]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(fin[i])).toFixed(1)}" class="ch-fin"/>
+        <text x="${(cx - bw / 2 - 1).toFixed(1)}" y="${(Y(rus[i]) - 3).toFixed(1)}" text-anchor="middle" class="ch-v rus">${rus[i]}</text>
+        <text x="${(cx + bw / 2 + 1).toFixed(1)}" y="${(Y(fin[i]) - 3).toFixed(1)}" text-anchor="middle" class="ch-v fin">${fin[i]}</text>
+        <text x="${cx.toFixed(1)}" y="${H - B + 13}" text-anchor="middle">${c}</text>`; }).join('');
+    // медианы: 6 км — граница групп «3–6» и «6–10», 11 км — чуть правее начала группы «>10»
+    const xm6 = L + gw * 3, xm11 = L + gw * 4.12;
+    const med = (x, cls, lbl, anchor) => `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp - 4}" y2="${Y(0)}" class="ch-med ${cls}"/><text x="${(x + (anchor === 'start' ? 4 : -4)).toFixed(1)}" y="${Tp - 8}" class="ch-mt ${cls}" text-anchor="${anchor}">${lbl}</text>`;
+    return `<figure class="chart chart-eth" aria-label="Русские деревни ближе к воде: медиана 6 км против 11 км у финских">
+      <figcaption><b>Русские — ближе к воде, финны — дальше</b><span>Доля деревень по расстоянию до залива, Невы и озёр</span></figcaption>
+      <svg viewBox="0 0 ${W} ${H}" role="img">
+        <defs><linearGradient id="chWater" x1="0" x2="1"><stop offset="0" stop-color="#8FC3E6" stop-opacity=".45"/><stop offset=".45" stop-color="#D9E8E4" stop-opacity=".35"/><stop offset="1" stop-color="#F3E6BF" stop-opacity=".45"/></linearGradient></defs>
+        <rect x="${L}" y="${Y(max)}" width="${w}" height="${h}" fill="url(#chWater)"/>
+        ${grid}${bars}
+        <line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" class="ch-axis"/>
+        ${med(xm6, 'rus', 'медиана 6 км', 'end')}${med(xm11, 'fin', '11 км', 'start')}
+        <text x="${L + w / 2}" y="${H - 3}" text-anchor="middle" class="ch-xl">у воды ← расстояние до воды, км → вглубь суши</text>
+      </svg>
+      <p class="ch-key"><span><i class="k-fin"></i>финны · медиана 11 км</span><span><i class="k-rus"></i>русские · медиана 6 км</span></p>
+      <p class="small">Числа над столбиками — доля деревень, %. Вода — Финский залив, Нева и крупные озёра.</p>
+    </figure>`;
+  },
+  /* «Ряд или россыпь»: схема и цифры Т. М. Хрол (Петрозаводск, 1985) — обмеры 11 русских и 17 финских деревень, 1982 г. */
+  finns_chaos(){
+    const house = (x, y, a = 0, cls = 'fin') => `<path d="M-5 5V-1.5L0-6 5-1.5V5Z" transform="translate(${x} ${y}) rotate(${a})" class="ch-h ${cls}"/>`;
+    const row = [0, 1, 2, 3, 4, 5, 6, 7].map(i => house(16 + i * 15, 24, 0, 'rus')).join('');
+    const scat = [[188, 18, -28], [204, 30, 12], [221, 15, 35], [240, 27, -15], [262, 12, 20], [276, 30, -40], [300, 20, 8]].map(([x, y, a]) => house(x, y, a, 'fin')).join('');
+    const rows = [
+      {t:'Поворот дома к дороге', u:'°', r:8.54, f:13.77, pc:62.0,
+       sk:`<path d="M2 44Q50 24 98 44" class="ch-road"/><path d="M2 44Q50 24 98 44" class="ch-road-c"/>
+           <rect x="14" y="10" width="9" height="18" transform="rotate(-32 18 19)" class="ch-hs"/><rect x="46" y="4" width="9" height="18" class="ch-hs"/><rect x="76" y="9" width="9" height="18" transform="rotate(24 80 18)" class="ch-hs"/>
+           <path d="M22 34L18 19M80 34L80 18" class="ch-dim"/>`},
+      {t:'Отступ фасада от линии улицы', u:' м', r:6.35, f:10.29, pc:61.7,
+       sk:`<path d="M2 42H98" class="ch-road"/><path d="M2 42H98" class="ch-road-c"/>
+           <rect x="8" y="22" width="16" height="10" class="ch-hs"/><rect x="34" y="6" width="16" height="10" class="ch-hs"/><rect x="60" y="16" width="16" height="10" class="ch-hs"/><rect x="84" y="2" width="14" height="10" class="ch-hs"/>
+           <path d="M16 32V42M42 16V42M68 26V42M91 12V42" class="ch-dim"/>`},
+      {t:'Неравномерность промежутков', u:' м', r:7.95, f:11.85, pc:67.1,
+       sk:`<path d="M2 42H98" class="ch-road"/>
+           <rect x="4" y="14" width="10" height="16" class="ch-hs"/><rect x="22" y="14" width="10" height="16" class="ch-hs"/><rect x="52" y="14" width="10" height="16" class="ch-hs"/><rect x="66" y="14" width="10" height="16" class="ch-hs"/><rect x="90" y="14" width="8" height="16" class="ch-hs"/>
+           <path d="M14 22H22M32 22H52M62 22H66M76 22H90" class="ch-dim"/>`}
+    ];
+    const W = 340, top = 52, rh = 76, H = top + rows.length * rh + 4, bx = 118, bwMax = W - bx - 50;
+    const body = rows.map((r, i) => { const y0 = top + i * rh, sc = bwMax / (r.f * 1.02), fmt = v => String(v).replace('.', ',');
+      return `<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" class="ch-sep"/>
+        <text x="0" y="${y0 + 14}" class="ch-rt">${r.t}</text><text x="${W}" y="${y0 + 14}" text-anchor="end" class="ch-rp">у русских ${fmt(r.pc)} % от финского</text>
+        <g transform="translate(4 ${y0 + 22})">${r.sk}</g>
+        <rect x="${bx}" y="${y0 + 26}" width="${(r.r * sc).toFixed(1)}" height="14" class="ch-rus"/><text x="${(bx + r.r * sc + 5).toFixed(1)}" y="${y0 + 37}" class="ch-v rus">${fmt(r.r)}${r.u}</text>
+        <rect x="${bx}" y="${y0 + 46}" width="${(r.f * sc).toFixed(1)}" height="14" class="ch-fin"/><text x="${(bx + r.f * sc + 5).toFixed(1)}" y="${y0 + 57}" class="ch-v fin">${fmt(r.f)}${r.u}</text>`; }).join('');
+    return `<figure class="chart chart-eth chart-chaos" aria-label="Финские деревни примерно в полтора раза хаотичнее русских по трём измерениям Т. М. Хрол">
+      <figcaption><b>Русские — по линейке, финны — вразброс</b><span>Обмеры 1982 года: 11 русских и 17 финских деревень, средние по всем домам</span></figcaption>
+      <svg viewBox="0 0 ${W} ${H}" role="img">
+        <path d="M8 31H134" class="ch-dot rus"/>${row}${scat}
+        <text x="70" y="45" text-anchor="middle" class="ch-mt rus">русская: ряд вдоль улицы</text><text x="244" y="45" text-anchor="middle" class="ch-mt fin">финская: вразброс</text>
+        ${body}
+      </svg>
+      <p class="ch-key"><span><i class="k-fin"></i>финские деревни</span><span><i class="k-rus"></i>русские деревни</span></p>
+      <p class="small">Схема и цифры — Т. М. Хрол, «Проблемы исследования, реставрации и использования архитектурного наследия Карелии», Петрозаводск, 1985. Чем больше число, тем «аритмичнее» деревня.</p>
+    </figure>`;
   }
 };
 function renderStory(id, n){
