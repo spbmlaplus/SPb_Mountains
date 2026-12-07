@@ -1026,7 +1026,7 @@ function renderHome(){
 let lastZoomKey = null;
 /* Глава — одна прокручиваемая история: шаги идут подряд, карта меняется, когда шаг доходит до середины панели.
    Кнопки внизу и стрелки ←/→ переключают главы; Backspace прячет панель. */
-let storyObs = null;
+let storyObs = null, storyScroll = null;
 function stepLayers(st){ const [theme, layers] = STEP[st.map] || ['relief', []]; return theme === 'relief' || theme === 'geo' ? ['mount'].concat(layers.filter(k => k !== 'mount')) : layers; }
 /* велосипедисты на маршрутах — объёмные модели из scene3d.js (three.js подгружается, как только они понадобились).
    window.GP_RIDE: '*' — все маршруты (вкладка «Маршруты»), [имя] — один маршрут (шаг главы), null — никого. */
@@ -1220,9 +1220,22 @@ function renderStory(id, n){
     try{ history.replaceState(null, '', `#/story/${id}/${k}`); }catch(e){} };
   // пока панель докручивается до нужного шага по ссылке, наблюдатель не должен сбивать его на первый
   let settled = n <= 1;
-  storyObs = new IntersectionObserver(es => { if(!settled) return; const vis = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-    if(vis.length) activate(+vis[0].target.dataset.n); }, {root:pBody, rootMargin:'-30% 0px -60% 0px', threshold:0});
-  pBody.querySelectorAll('.st').forEach(el => storyObs.observe(el));
+  // активный шаг — последний, чей верх уже поднялся выше линии на 35% высоты колонки; у конца прокрутки — последний шаг.
+  // Считаем по положению всех шагов, а не по списку изменений наблюдателя: иначе, когда в полосу попадали
+  // два шага сразу, следующий шаг мог так и не включиться.
+  const stEls = [...pBody.querySelectorAll('.st')];
+  const pick = () => { if(!settled || !stEls.length || !stEls[0].isConnected) return;
+    const r = pBody.getBoundingClientRect(), line = r.top + r.height * .35;
+    let k = +stEls[0].dataset.n;
+    if(pBody.scrollTop + pBody.clientHeight >= pBody.scrollHeight - 4) k = +stEls[stEls.length - 1].dataset.n;
+    else stEls.forEach(el => { if(el.getBoundingClientRect().top <= line) k = +el.dataset.n; });
+    activate(k); };
+  let pickRaf = 0;
+  const onStoryScroll = () => { if(!pickRaf) pickRaf = requestAnimationFrame(() => { pickRaf = 0; pick(); }); };
+  if(storyScroll) pBody.removeEventListener('scroll', storyScroll);
+  storyScroll = onStoryScroll; pBody.addEventListener('scroll', storyScroll, {passive:true});
+  storyObs = new IntersectionObserver(onStoryScroll, {root:pBody, rootMargin:'-30% 0px -60% 0px', threshold:0});
+  stEls.forEach(el => storyObs.observe(el));
   activate(n);
   if(n > 1){ const go = () => { const el = pBody.querySelector(`.st[data-n="${n}"]`); if(el) pBody.scrollTop += el.getBoundingClientRect().top - pBody.getBoundingClientRect().top - 12; };
     requestAnimationFrame(go); setTimeout(go, 350); setTimeout(() => { go(); settled = true; }, 900); }
