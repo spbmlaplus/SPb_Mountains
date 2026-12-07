@@ -229,16 +229,13 @@ body[data-view="gallery"] .panel, body[data-view="gallery"] .mapbar{display:none
   .intro .stage{bottom:0}
   #map{grid-row:1}
   .panel{grid-column:1;grid-row:2;border-left:0;border-top:1px solid var(--line)}
-  /* текст — шторка: тянется пальцем, сворачивается до полоски и разворачивается обратно */
-  body:not([data-view="gallery"]):not(.panel-off) .stage{
-    --panel-peek:46px;
-    --panel-full:max(var(--panel-peek), 58%);
-    --panel-rest:var(--panel-full);
-    grid-template-rows:minmax(0,1fr) clamp(var(--panel-peek), calc(var(--panel-rest) - var(--panel-drag, 0px)), var(--panel-full));
-    transition:grid-template-rows .22s ease-out;
-  }
-  body.panel-collapsed:not([data-view="gallery"]):not(.panel-off) .stage{--panel-rest:var(--panel-peek)}
-  body.panel-dragging:not([data-view="gallery"]):not(.panel-off) .stage{transition:none}
+  /* текст — шторка поверх карты: тянется пальцем и встаёт в одно из положений; карта под ней не двигается и не меняет масштаб */
+  body.sheet .stage{--panel-peek:46px;grid-template-rows:minmax(0,1fr)}
+  body.sheet #map{grid-row:1}
+  body.sheet .panel{grid-row:1;align-self:end;z-index:7;height:var(--sheet-px, 58%);max-height:100%;transition:height .26s cubic-bezier(.2,.8,.25,1)}
+  body.sheet.panel-dragging .panel,body.sheet.panel-dragging .maplibregl-ctrl-bottom-left,body.sheet.panel-dragging .maplibregl-ctrl-bottom-right{transition:none}
+  body.sheet .maplibregl-ctrl-bottom-left,body.sheet .maplibregl-ctrl-bottom-right{bottom:calc(var(--sheet-px, 58%) + 8px) !important;transition:bottom .26s cubic-bezier(.2,.8,.25,1),opacity .2s}
+  body.sheet.sheet-high .maplibregl-ctrl-bottom-left,body.sheet.sheet-high .maplibregl-ctrl-bottom-right{opacity:0;pointer-events:none}
   body:not([data-view="gallery"]) .panel{overflow:hidden;box-shadow:0 -8px 24px rgba(0,0,0,.18);border-top:0}
   body:not([data-view="gallery"]) .panel-grab{display:grid;flex:none;height:26px;place-content:center;gap:4px;touch-action:none;cursor:grab}
   .panel-grab:focus-visible{outline-offset:-3px}
